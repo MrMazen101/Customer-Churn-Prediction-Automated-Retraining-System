@@ -1,0 +1,14 @@
+data:
+  raw_path: "data/raw/Bank_Churn.csv"
+  target_col: "Exited"
+  drop_cols: ['RowNumber', 'CustomerId', 'Customer_ID', 'Surname']
+  test_size: 0.20
+  calib_size: 0.15
+  random_state: 42
+
+features:
+  numeric_features: ['CreditScore', 'Age', 'Tenure', 'Balance', 'EstimatedSalary', 'Balance_to_Salary_Ratio', 'Tenure_to_Age_Ratio', 'Balance_per_Product']
+  categorical_features: ['Geography', 'Gender', 'HasCrCard', 'IsActiveMember', 'NumOfProducts', 'Active_Credit_Card', 'Is_Elderly']
+
+model:
+  save_path: "models/calibrated_model_pipeline.joblib"

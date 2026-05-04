@@ -1,0 +1,23 @@
+artifact_path: file:C:/Users/asus/OneDrive/Documents/GitHub/Customer-Churn-Prediction-Automated-Retraining-System/mlruns/1/models/m-57ff9bfd21d8419d8a9f585e5ce2808c/artifacts
+flavors:
+  python_function:
+    env:
+      conda: conda.yaml
+      virtualenv: python_env.yaml
+    loader_module: mlflow.sklearn
+    model_path: model.pkl
+    predict_fn: predict
+    python_version: 3.13.5
+  sklearn:
+    code: null
+    pickled_model: model.pkl
+    serialization_format: cloudpickle
+    sklearn_version: 1.8.0
+    skops_trusted_types: null
+mlflow_version: 3.10.1
+model_id: m-57ff9bfd21d8419d8a9f585e5ce2808c
+model_size_bytes: 36071784
+model_uuid: m-57ff9bfd21d8419d8a9f585e5ce2808c
+prompts: null
+run_id: ae970c043caf41e5abc0abccecf81f2f
+utc_time_created: '2026-05-04 19:55:13.118745'
