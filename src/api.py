@@ -6,18 +6,18 @@ import yaml
 import sys
 import os
 
-# الحل للمشكلة الأولى: التأكد إن فولدر src مقروء عشان نقدر نعمل import
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from features import AdvancedChurnFeatureEngineer
+# 1. تظبيط مسارات دكر (ده هيخلي الكود يشوف الفولدرات صح 100%)
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(BASE_DIR) 
+sys.path.append(os.path.join(BASE_DIR, "src")) 
 
-# 1. إعدادات الـ API
-app = FastAPI(
-    title="Anomify Churn Prediction API",
-    description="API for predicting customer churn in real-time.",
-    version="1.0.0"
-)
+try:
+    from features import AdvancedChurnFeatureEngineer
+except ImportError:
+    pass
 
-# 2. تعريف شكل الداتا
+app = FastAPI(title="Anomify Churn Prediction API")
+
 class CustomerData(BaseModel):
     CreditScore: int
     Geography: str
@@ -30,24 +30,32 @@ class CustomerData(BaseModel):
     IsActiveMember: int
     EstimatedSalary: float
 
-# 3. تحميل الموديل
-def load_config(config_path="config.yaml"):
-    with open(config_path, "r") as file:
-        return yaml.safe_load(file)
-
-config = load_config()
-model_path = config['model']['save_path']
+# 2. تحميل الموديل بذكاء واصطياد أي إيرور
+model_pipeline = None
+startup_error = ""
 
 try:
+    config_path = os.path.join(BASE_DIR, "config.yaml")
+    with open(config_path, "r") as file:
+        config = yaml.safe_load(file)
+    
+    # هنجيب اسم ملف الموديل أياً كان، وندور عليه جوه فولدر models الأساسي
+    model_filename = os.path.basename(config['model']['save_path'])
+    model_path = os.path.join(BASE_DIR, "models", model_filename)
+    
     model_pipeline = joblib.load(model_path)
     print(f"Model loaded successfully from {model_path}")
 except Exception as e:
-    # الحل للمشكلة التانية: شيلنا الإيموجي
-    print(f"Error loading model: {e}")
+    startup_error = str(e)
+    print(f"CRITICAL ERROR LOADING MODEL: {startup_error}")
 
-# 4. الـ Endpoint الأساسية
+# 3. الـ Endpoints
 @app.post("/predict")
 def predict_churn(customer: CustomerData):
+    # لو الموديل زعل ومتحملش، هنفضح الإيرور في البراوزر عشان نحله في ثانية!
+    if model_pipeline is None:
+        raise HTTPException(status_code=500, detail=f"Model failed to load! Error: {startup_error}")
+        
     try:
         customer_dict = customer.dict()
         df = pd.DataFrame([customer_dict])
@@ -74,4 +82,6 @@ def predict_churn(customer: CustomerData):
 
 @app.get("/")
 def health_check():
+    if model_pipeline is None:
+        return {"status": "error", "message": f"API running but model NOT loaded. Error: {startup_error}"}
     return {"status": "ok", "message": "Anomify API is up and running!"}
