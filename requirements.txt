@@ -8,3 +8,7 @@ uvicorn==0.42.0
 pydantic==2.12.5
 pyyaml
 joblib
+streamlit
+plotly
+requests
+mlflow
