@@ -1,25 +1,12 @@
-# Python caches
 __pycache__/
 *.py[cod]
-*$py.class
-
-# Environments
+.pytest_cache/
 .env
-.venv
-env/
+.venv/
 venv/
 
-# MLflow
+# Training output
 mlruns/
+mlartifacts/
 mlflow.db
-
-# Data and Models
-data/raw/*
-data/processed/*
-!data/raw/.gitkeep
-!data/processed/.gitkeep
-models/*
-!models/.gitkeep
-
-# Streamlit
-.streamlit/
+catboost_info/

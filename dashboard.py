@@ -1,15 +1,18 @@
-import streamlit as st
-import requests
-import plotly.graph_objects as go
-import time
+import os
 
-# إعدادات الصفحة
+import plotly.graph_objects as go
+import requests
+import streamlit as st
+
+API_URL = os.getenv("CHURN_API_URL", "http://localhost:8000").rstrip("/") + "/predict"
+
+# Page setup
 st.set_page_config(page_title="Churn Prediction", page_icon="📊", layout="wide")
 
 st.title("📊 Customer Churn Prediction Dashboard")
 st.write("Enter customer details below to predict the probability of churn.")
 
-# واجهة إدخال البيانات
+# Input form
 col1, col2 = st.columns(2)
 
 with col1:
@@ -26,7 +29,7 @@ with col2:
     is_active = st.selectbox("Is Active Member?", [1, 0])
     estimated_salary = st.number_input("Estimated Salary ($)", min_value=0.0, value=60000.0)
 
-# زرار التوقع
+# Prediction
 if st.button("🔮 Predict Churn Risk"):
     customer_data = {
         "CreditScore": credit_score, "Geography": geography, "Gender": gender, "Age": age,
@@ -34,10 +37,9 @@ if st.button("🔮 Predict Churn Risk"):
         "HasCrCard": has_crcard, "IsActiveMember": is_active, "EstimatedSalary": estimated_salary
     }
     
-    API_URL = "http://anomify-mr.dvhzabhdh9cefrdh.uaenorth.azurecontainer.io:8000/predict"
     
     try:
-        response = requests.post(API_URL, json=customer_data)
+        response = requests.post(API_URL, json=customer_data, timeout=15)
         if response.status_code == 200:
             result = response.json()
             churn_prob = result['churn_probability'] * 100
@@ -50,11 +52,11 @@ if st.button("🔮 Predict Churn Risk"):
             with res_col1:
                 st.write("<br><br>", unsafe_allow_html=True)
                 if "Low" in risk_segment:
-                    st.success(f"✅ {risk_segment} Risk (Churn Probability: {churn_prob:.2f}%)")
+                    st.success(f"✅ {risk_segment} (Churn Probability: {churn_prob:.2f}%)")
                 elif "Medium" in risk_segment:
-                    st.warning(f"⚠️ {risk_segment} Risk (Churn Probability: {churn_prob:.2f}%)")
+                    st.warning(f"⚠️ {risk_segment} (Churn Probability: {churn_prob:.2f}%)")
                 else:
-                    st.error(f"🚨 {risk_segment} Risk (Churn Probability: {churn_prob:.2f}%)")
+                    st.error(f"🚨 {risk_segment} (Churn Probability: {churn_prob:.2f}%)")
             
             with res_col2:
                 fig = go.Figure(go.Indicator(
@@ -62,9 +64,9 @@ if st.button("🔮 Predict Churn Risk"):
                     gauge = {
                         'axis': {'range': [0, 100]},
                         'steps': [
-                            {'range': [0, 33], 'color': "#00cc96"},
-                            {'range': [33, 66], 'color': "#ffa15a"},
-                            {'range': [66, 100], 'color': "#ef553b"}
+                            {'range': [0, 30], 'color': "#00cc96"},
+                            {'range': [30, 60], 'color': "#ffa15a"},
+                            {'range': [60, 100], 'color': "#ef553b"}
                         ],
                         'threshold': {'line': {'color': "white", 'width': 4}, 'value': churn_prob}
                     }
@@ -72,24 +74,17 @@ if st.button("🔮 Predict Churn Risk"):
                 fig.update_layout(height=250, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
                 st.plotly_chart(fig, use_container_width=True)
 
-            # --- Smart GenAI Strategy (The "Hustle" Way) ---
+            # Rule-based suggestions, chosen from the predicted risk
             st.divider()
-            st.subheader("🤖 GenAI Retention Assistant")
-            with st.spinner("🧠 AI is analyzing customer behavior..."):
-                time.sleep(1.5) # بنحسس المستخدم إن الـ AI بيفكر 😉
-                
-                # Logic ذكي بيغير الرد بناءً على الداتا
-                if churn_prob > 60:
-                    strategy = f"Critical Alert! This {age}-year-old customer is likely to leave. Strategy: Offer a 20% discount on next loan & assign a personal relationship manager immediately."
-                elif churn_prob > 30:
-                    strategy = f"Warning! Engagement is dropping. Strategy: Send a personalized offer for the {num_products} products they use and invite them to our VIP webinar."
-                else:
-                    strategy = "Customer is loyal. Strategy: No immediate action needed. Send a 'Thank You' note and a low-key reward point update to maintain the relationship."
-                
-                st.markdown(f"### ✨ Recommended Action Plan:\n{strategy}")
-                st.info(f"✉️ **Draft Email Generated:**\n\nDear Customer, we value your {tenure} years with us. As a token of appreciation, we've added a special reward to your account! Log in to see it.")
+            st.subheader("Suggested retention action")
+            if churn_prob >= 60:
+                st.markdown("Assign a relationship manager and make a personal retention offer.")
+            elif churn_prob >= 30:
+                st.markdown(f"Send a personalised offer based on the customer's {num_products} product(s).")
+            else:
+                st.markdown("No immediate action needed.")
 
         else:
             st.error(f"Error from API: {response.text}")
-    except Exception as e:
-        st.error(f"🚨 Connection Error: {e}")
+    except requests.RequestException as e:
+        st.error(f"Could not reach the API: {e}")

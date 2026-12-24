@@ -1,9 +1,9 @@
+# Paths are relative to the repository root.
 data:
-  raw_path: "../data/raw/Bank_Churn.csv"
+  raw_path: "data/raw/Bank_Churn.csv"
   target_col: "Exited"
   drop_cols: ['RowNumber', 'CustomerId', 'Customer_ID', 'Surname']
   test_size: 0.20
-  calib_size: 0.15
   random_state: 42
 
 features:
@@ -11,4 +11,7 @@ features:
   categorical_features: ['Geography', 'Gender', 'HasCrCard', 'IsActiveMember', 'NumOfProducts', 'Active_Credit_Card', 'Is_Elderly']
 
 model:
-  save_path: "../models/calibrated_model_pipeline.joblib"
+  save_path: "models/calibrated_model_pipeline.joblib"
+  # A retrained model replaces the current one only if its test ROC AUC
+  # is at least this much higher.
+  min_auc_gain: 0.0

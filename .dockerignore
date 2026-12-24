@@ -1,7 +1,9 @@
 __pycache__/
-.venv
+.git/
+.github/
+.venv/
 venv/
-env/
 mlruns/
 mlflow.db
-.streamlit/
+catboost_info/
+tests/

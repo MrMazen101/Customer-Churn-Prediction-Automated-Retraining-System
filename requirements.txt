@@ -6,9 +6,9 @@ catboost==1.2.10
 fastapi==0.135.1
 uvicorn==0.42.0
 pydantic==2.12.5
-pyyaml
-joblib
-streamlit
-plotly
-requests
-mlflow
+pyyaml==6.0.5
+joblib==1.6.0
+streamlit==1.69.0
+plotly==7.3.0
+requests==2.34.2
+mlflow==3.19.0

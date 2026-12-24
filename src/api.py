@@ -1,87 +1,61 @@
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+"""FastAPI service that scores one customer at a time."""
+import logging
+import sys
+from pathlib import Path
+from typing import Literal
+
 import joblib
 import pandas as pd
-import yaml
-import sys
-import os
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
 
-# 1. تظبيط مسارات دكر (ده هيخلي الكود يشوف الفولدرات صح 100%)
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.append(BASE_DIR) 
-sys.path.append(os.path.join(BASE_DIR, "src")) 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common import load_config, resolve, risk_segment  # noqa: E402
 
-try:
-    from features import AdvancedChurnFeatureEngineer
-except ImportError:
-    pass
+logger = logging.getLogger("churn_api")
+app = FastAPI(title="Bank Churn Prediction API")
 
-app = FastAPI(title="Anomify Churn Prediction API")
 
 class CustomerData(BaseModel):
-    CreditScore: int
-    Geography: str
-    Gender: str
-    Age: int
-    Tenure: int
-    Balance: float
-    NumOfProducts: int
-    HasCrCard: int
-    IsActiveMember: int
-    EstimatedSalary: float
+    CreditScore: int = Field(ge=300, le=850)
+    Geography: Literal["France", "Spain", "Germany"]
+    Gender: Literal["Male", "Female"]
+    Age: int = Field(ge=18, le=100)
+    Tenure: int = Field(ge=0)
+    Balance: float = Field(ge=0)
+    NumOfProducts: int = Field(ge=1, le=4)
+    HasCrCard: Literal[0, 1]
+    IsActiveMember: Literal[0, 1]
+    EstimatedSalary: float = Field(ge=0)
 
-# 2. تحميل الموديل بذكاء واصطياد أي إيرور
-model_pipeline = None
-startup_error = ""
 
-try:
-    config_path = os.path.join(BASE_DIR, "config.yaml")
-    with open(config_path, "r") as file:
-        config = yaml.safe_load(file)
-    
-    # هنجيب اسم ملف الموديل أياً كان، وندور عليه جوه فولدر models الأساسي
-    model_filename = os.path.basename(config['model']['save_path'])
-    model_path = os.path.join(BASE_DIR, "models", model_filename)
-    
-    model_pipeline = joblib.load(model_path)
-    print(f"Model loaded successfully from {model_path}")
-except Exception as e:
-    startup_error = str(e)
-    print(f"CRITICAL ERROR LOADING MODEL: {startup_error}")
-
-# 3. الـ Endpoints
-@app.post("/predict")
-def predict_churn(customer: CustomerData):
-    # لو الموديل زعل ومتحملش، هنفضح الإيرور في البراوزر عشان نحله في ثانية!
-    if model_pipeline is None:
-        raise HTTPException(status_code=500, detail=f"Model failed to load! Error: {startup_error}")
-        
+def load_model():
+    path = resolve(load_config()["model"]["save_path"])
     try:
-        customer_dict = customer.dict()
-        df = pd.DataFrame([customer_dict])
-        
-        churn_prob = float(model_pipeline.predict_proba(df)[0, 1])
-        
-        if churn_prob < 0.3:
-            segment = "Low Risk"
-        elif churn_prob < 0.6:
-            segment = "Medium Risk"
-        elif churn_prob < 0.8:
-            segment = "High Risk"
-        else:
-            segment = "Very High Risk"
-            
-        return {
-            "churn_probability": round(churn_prob, 4),
-            "risk_segment": segment,
-            "message": "Prediction successful"
-        }
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        return joblib.load(path)
+    except Exception:
+        logger.exception("Could not load the model from %s", path)
+        return None
+
+
+model_pipeline = load_model()
+
 
 @app.get("/")
 def health_check():
     if model_pipeline is None:
-        return {"status": "error", "message": f"API running but model NOT loaded. Error: {startup_error}"}
-    return {"status": "ok", "message": "Anomify API is up and running!"}
+        raise HTTPException(status_code=503, detail="Model is not loaded")
+    return {"status": "ok"}
+
+
+@app.post("/predict")
+def predict_churn(customer: CustomerData):
+    if model_pipeline is None:
+        raise HTTPException(status_code=503, detail="Model is not loaded")
+
+    frame = pd.DataFrame([customer.model_dump()])
+    probability = float(model_pipeline.predict_proba(frame)[0, 1])
+    return {
+        "churn_probability": round(probability, 4),
+        "risk_segment": risk_segment(probability),
+    }

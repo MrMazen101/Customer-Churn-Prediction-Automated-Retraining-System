@@ -1,4 +1,7 @@
-import yaml
+"""Train the churn ensemble and promote it if it beats the current model.
+
+Run `python src/train.py` by hand, or from cron / Task Scheduler for regular retraining.
+"""
 import joblib
 import pandas as pd
 import mlflow
@@ -16,28 +19,35 @@ from catboost import CatBoostClassifier
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import roc_auc_score
 
+from common import load_config, resolve
 from features import AdvancedChurnFeatureEngineer
 import warnings
 warnings.filterwarnings('ignore')
 
-def load_config(config_path="config.yaml"):
-    with open(config_path, "r") as file:
-        return yaml.safe_load(file)
+
+def current_model_auc(path, X_test, y_test):
+    """Score the model in use on the same test set, or return None if there is none."""
+    if not path.is_file():
+        return None
+    return roc_auc_score(y_test, joblib.load(path).predict_proba(X_test)[:, 1])
+
+
+def should_promote(new_auc, current_auc, min_gain=0.0):
+    return current_auc is None or new_auc > current_auc + min_gain
+
 
 def train_model():
     config = load_config()
     
-    # 🌟 تحديد اسم التجربة في MLflow
     mlflow.set_experiment("Bank_Churn_Prediction")
     
-    # 🌟 بدأ التسجيل
     with mlflow.start_run() as run:
         print("1. Loading config and data...")
-        df = pd.read_csv(config['data']['raw_path'])
+        df = pd.read_csv(resolve(config['data']['raw_path']))
         target_col = config['data']['target_col']
         
         if target_col not in df.columns:
-            raise ValueError(f"🚨 Target column '{target_col}' not found! Available columns are: {df.columns.tolist()}")
+            raise ValueError(f"Target column '{target_col}' not found! Available columns are: {df.columns.tolist()}")
 
         cols_to_drop = config['data'].get('drop_cols', []) + [target_col]
         X = df.drop(columns=[col for col in cols_to_drop if col in df.columns])
@@ -49,7 +59,6 @@ def train_model():
             random_state=config['data']['random_state'], stratify=y
         )
 
-        # 🌟 تسجيل الـ Parameters
         mlflow.log_param("test_size", config['data']['test_size'])
         mlflow.log_param("random_state", config['data']['random_state'])
         mlflow.log_param("model_type", "VotingEnsemble_7_Models")
@@ -63,7 +72,7 @@ def train_model():
             ('cat', Pipeline([('imputer', SimpleImputer(strategy='most_frequent')), ('onehot', OneHotEncoder(handle_unknown='ignore'))]), categorical_features)
         ])
 
-        print("4. Building the Magnificent 7 Ensemble...")
+        print("4. Building the 7-model ensemble...")
         imbalance_weight = (y_train == 0).sum() / (y_train == 1).sum()
         
         xgb = XGBClassifier(random_state=42, eval_metric='auc', n_estimators=200, learning_rate=0.05, max_depth=3, colsample_bytree=0.8, subsample=0.8, scale_pos_weight=imbalance_weight)
@@ -92,18 +101,35 @@ def train_model():
         print("6. Evaluating on Test Set...")
         final_probs = calibrated_model.predict_proba(X_test)[:, 1]
         auc = roc_auc_score(y_test, final_probs)
-        print(f"✅ Final Test ROC AUC: {auc:.4f}")
+        print(f"Final Test ROC AUC: {auc:.4f}")
 
-        # 🌟 تسجيل الـ Metrics
         mlflow.log_metric("roc_auc", auc)
 
-        # 🌟 حفظ الموديل جوه MLflow
-        mlflow.sklearn.log_model(calibrated_model, "calibrated_ensemble_pipeline")
+        # The pipeline holds XGBoost, LightGBM, CatBoost and a custom transformer,
+        # which MLflow's default skops format rejects.
+        mlflow.sklearn.log_model(
+            calibrated_model,
+            name="calibrated_ensemble_pipeline",
+            serialization_format=mlflow.sklearn.SERIALIZATION_FORMAT_CLOUDPICKLE,
+        )
 
-        print(f"7. Saving Production Model locally to {config['model']['save_path']}...")
-        joblib.dump(calibrated_model, config['model']['save_path'])
-        
-        print(f"🚀 Pipeline saved and logged to MLflow successfully! (Run ID: {run.info.run_id})")
+        print("7. Comparing with the current model...")
+        save_path = resolve(config['model']['save_path'])
+        current_auc = current_model_auc(save_path, X_test, y_test)
+        promoted = should_promote(auc, current_auc, config['model']['min_auc_gain'])
+        if current_auc is not None:
+            print(f"Current model ROC AUC: {current_auc:.4f}")
+            mlflow.log_metric("current_model_roc_auc", current_auc)
+        mlflow.log_param("promoted", promoted)
+
+        if promoted:
+            save_path.parent.mkdir(parents=True, exist_ok=True)
+            joblib.dump(calibrated_model, save_path)
+            print(f"Promoted the new model to {save_path}")
+        else:
+            print("Kept the current model")
+        print(f"MLflow run ID: {run.info.run_id}")
+
 
 if __name__ == "__main__":
     train_model()
