@@ -63,12 +63,13 @@ if st.button("🔮 Predict Churn Risk"):
                     mode = "gauge+number", value = churn_prob,
                     gauge = {
                         'axis': {'range': [0, 100]},
+                        'bar': {'thickness': 0},  # the marker shows the value
                         'steps': [
                             {'range': [0, 30], 'color': "#00cc96"},
                             {'range': [30, 60], 'color': "#ffa15a"},
                             {'range': [60, 100], 'color': "#ef553b"}
                         ],
-                        'threshold': {'line': {'color': "white", 'width': 4}, 'value': churn_prob}
+                        'threshold': {'line': {'color': "white", 'width': 6}, 'thickness': 1, 'value': churn_prob}
                     }
                 ))
                 fig.update_layout(height=250, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")

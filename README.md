@@ -5,6 +5,8 @@
 Predicts how likely a bank customer is to leave. It includes a FastAPI service, a Streamlit dashboard,
 MLflow tracking, and a retraining script that replaces the model only when the new one scores better.
 
+![Dashboard showing a customer with an 82% risk of leaving](docs/dashboard.png)
+
 ```mermaid
 graph LR
     A[Bank_Churn.csv] --> B[train.py]
